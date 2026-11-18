@@ -208,11 +208,13 @@ body[data-screen=session] #toast { bottom: var(--toast-bottom, calc(var(--bar-h)
 
 /* landscape phone: floating pill, draggable along the top edge (left set by sessionview.js),
    fades to 30 % after 3 s untouched */
-#pill { display: none; position: absolute; top: calc(6px + var(--sat)); left: calc(50% - 60px); z-index: 4;
+#pill { display: none; position: absolute; top: calc(6px + var(--sat)); left: calc(50% - 60px); z-index: 4; width: max-content;
   background: rgba(21, 25, 31, .72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   border-radius: 22px; padding: 0 6px 0 12px; align-items: center; gap: 2px; touch-action: none;
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: opacity .4s; }
 #pill.idle { opacity: .3; }
+#pill .scrnum span { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 22px;
+  border: 2px solid currentColor; border-radius: 5px; font-size: 13px; font-weight: 600; }
 
 /* --keys-h is the height of the keys themselves: the 1 px top line goes on top of it */
 #keysbar { display: none; flex: none; height: calc(var(--keys-h) + 1px); background: var(--panel-2); border-top: 1px solid var(--line);
@@ -288,3 +290,6 @@ body:not(.touch-ui) .touch-only { display: none !important; }
 .sheet-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .sheet-btns .danger { grid-column: 1 / -1; }
 body:not(.touch-ui) .sheet-btns #btnFull { grid-column: 1 / -1; }
+
+/* screen chooser (phone/tablet): one big button per screen of the host */
+.dlg.screens .menu-items button.on { background: var(--accent-2); color: #fff; }

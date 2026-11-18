@@ -12,7 +12,7 @@
 //  * named keys that never produce text (Enter, Tab, Esc, arrows, Delete, F-keys) are taken from
 //    keydown and sent as {"t":"key"} with evdev codes,
 //  * when a sticky Ctrl/Alt/Win is active, characters are sent as key events (shortcuts).
-import { NAMED, evdevFromCode, keyMsg } from './keys.js?v=7a6ac4ad45';
+import { NAMED, evdevFromCode, keyMsg } from './keys.js?v=e4550ee9ad';
 
 const PAD = '\u200b';
 

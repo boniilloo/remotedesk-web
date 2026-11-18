@@ -6,7 +6,7 @@
 //
 // Like js/core.js, this file imports the wasm glue by the literal "../pkg/rdweb.js", which
 // build.sh rewrites to the hashed file name: keep it exactly like that.
-import init, { Account } from "../pkg/rdweb.22e690c851.js?v=7a6ac4ad45";
+import init, { Account } from "../pkg/rdweb.22e690c851.js?v=e4550ee9ad";
 
 let ready = null;
 

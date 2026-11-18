@@ -91,15 +91,15 @@ export function confirmDialog({ title, text = '', ok = 'Aceptar', cancel = 'Canc
 }
 
 /** Small menu: items = [{label, onClick, danger}] */
-export function menuDialog(title, items) {
+export function menuDialog(title, items, { className = '' } = {}) {
   return modal(close => [
     h('h2', { text: title }),
     h('div', { class: 'menu-items' }, items.map(it => h('button', {
-      class: 'btn wide' + (it.danger ? ' danger' : ''), attrs: { type: 'button' }, text: it.label,
+      class: 'btn wide' + (it.danger ? ' danger' : '') + (it.on ? ' on' : ''), attrs: { type: 'button' }, text: it.label,
       on: { click: () => { close(null); setTimeout(() => it.onClick(), 0); } },
     }))),
     h('div', { class: 'dlg-actions' }, h('button', { class: 'btn', attrs: { type: 'button' }, text: 'Cerrar', on: { click: () => close(null) } })),
-  ], { className: 'menu' });
+  ], { className: ('menu ' + className).trim() });
 }
 
 /** Resolves after the browser had a chance to paint (also in background tabs). */

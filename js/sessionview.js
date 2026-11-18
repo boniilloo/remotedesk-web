@@ -1,20 +1,20 @@
 // Session screen: renderer, input (mouse, physical keyboard, touch gestures, soft keyboard,
 // extra keys), toolbar / bottom bar / options sheet, settings, lifecycle and auto-reconnect.
 // One instance for the page; open() starts a session with a machine and disconnect() ends it.
-import { View } from './view.js?v=7a6ac4ad45';
-import { Gestures } from './gestures.js?v=7a6ac4ad45';
-import { Modifiers } from './modifiers.js?v=7a6ac4ad45';
-import { SoftKeyboard, chunks } from './textinput.js?v=7a6ac4ad45';
-import { NAMED, keyMsg, sendCombo } from './keys.js?v=7a6ac4ad45';
-import { KeyTracker } from './keymap.js?v=7a6ac4ad45';
-import { WheelAccumulator, ClipboardBridge, attachMouse } from './input.js?v=7a6ac4ad45';
-import { AutoQuality, QUALITY, initialRung } from './quality.js?v=7a6ac4ad45';
-import { FrameRenderer, MAX_CANVAS_AREA, pngSize } from './frames.js?v=7a6ac4ad45';
-import { RemoteSession, MAX_CLIPBOARD, cutCodePoints } from './session.js?v=7a6ac4ad45';
-import { errorCode, errorMessage } from './core.js?v=7a6ac4ad45';
-import { $, $$, h, toast, modal, confirmDialog, anyDialogOpen, activeScreen, showScreen } from './dom.js?v=7a6ac4ad45';
-import { KEYS, prefs, getJSON, setJSON } from './storage.js?v=7a6ac4ad45';
-import { isIOS, iosDevice, isStandalone } from './device.js?v=7a6ac4ad45';
+import { View } from './view.js?v=e4550ee9ad';
+import { Gestures } from './gestures.js?v=e4550ee9ad';
+import { Modifiers } from './modifiers.js?v=e4550ee9ad';
+import { SoftKeyboard, chunks } from './textinput.js?v=e4550ee9ad';
+import { NAMED, keyMsg, sendCombo } from './keys.js?v=e4550ee9ad';
+import { KeyTracker } from './keymap.js?v=e4550ee9ad';
+import { WheelAccumulator, ClipboardBridge, attachMouse } from './input.js?v=e4550ee9ad';
+import { AutoQuality, QUALITY, initialRung } from './quality.js?v=e4550ee9ad';
+import { FrameRenderer, MAX_CANVAS_AREA, pngSize } from './frames.js?v=e4550ee9ad';
+import { RemoteSession, MAX_CLIPBOARD, cutCodePoints } from './session.js?v=e4550ee9ad';
+import { errorCode, errorMessage } from './core.js?v=e4550ee9ad';
+import { $, $$, h, toast, modal, confirmDialog, menuDialog, anyDialogOpen, activeScreen, showScreen } from './dom.js?v=e4550ee9ad';
+import { KEYS, prefs, getJSON, setJSON } from './storage.js?v=e4550ee9ad';
+import { isIOS, iosDevice, isStandalone } from './device.js?v=e4550ee9ad';
 
 // Protocol cursor shapes (remotedesk/cursor.py) -> CSS cursors for the local pointer.
 const CSS_CURSORS = {
@@ -115,6 +115,7 @@ export class SessionView {
       view: this.view, send, pointer: this.pointer, mode: this.prefs.mode, modifiers: this.mods,
       feedback: (k, x, y) => this._ripple(k, x, y),
       onCursor: () => this.renderCursor(),
+      onEdge: (ox, oy) => this._onEdge(ox, oy),
       onKeyboardToggle: () => this.kbd.toggle(),
       mouse: false, wheel: false,               // mice go through attachMouse + WheelAccumulator
     });
@@ -150,7 +151,13 @@ export class SessionView {
   isLive() { return !!(this.rs && !this.rs.closed && this.hello); }
 
   send(msg) { if (this.rs && !this.rs.closed) this.rs.send(msg); }
-  sendInput(msg) { if (this.canControl && this.isLive()) this.rs.send(msg); }
+  sendInput(msg) {
+    if (!this.canControl || !this.isLive()) return;
+    // While switching screens by pushing the cursor past an edge, moves computed for the old
+    // screen would land on the new one: the cursor enters it once its 'screen' arrives.
+    if (this.pendingPointer && msg.t === 'mouse_move') return;
+    this.rs.send(msg);
+  }
 
   toNorm(cx, cy) {
     if (!this.screenInfo) return null;
@@ -341,7 +348,8 @@ export class SessionView {
     this.hostOs = typeof msg.os === 'string' ? msg.os : (this.machine.os || '');
     const mons = Array.isArray(msg.monitors) ? msg.monitors : [];
     this.monitors = mons.filter(m => m && Number.isInteger(m.index) && Number.isInteger(m.width) && Number.isInteger(m.height))
-      .slice(0, 17).map(m => ({ index: m.index, width: m.width, height: m.height, name: typeof m.name === 'string' ? m.name.slice(0, 60) : `Pantalla ${m.index}` }));
+      .slice(0, 17).map(m => ({ index: m.index, width: m.width, height: m.height, name: typeof m.name === 'string' ? m.name.slice(0, 60) : `Pantalla ${m.index}`,
+        left: Number.isInteger(m.left) ? m.left : null, top: Number.isInteger(m.top) ? m.top : null }));
     this.currentMonitor = Number.isInteger(msg.monitor) ? msg.monitor : null;
     this._fillMonitors();
     const isWin = /^win/i.test(this.hostOs);
@@ -367,7 +375,16 @@ export class SessionView {
     }
     const W = this.view.W, H = this.view.H;
     this.view.setRemoteSize(info.width, info.height);
-    if (firstScreen) { this.pointer.x = info.width / 2; this.pointer.y = info.height / 2; }
+    const pend = this.pendingPointer;
+    if (pend && info.monitor === pend.monitor) {
+      // switched by pushing the cursor past an edge: carry on from the matching edge of the new
+      // screen (the host maps coordinates with the new screen from this message on)
+      this.pendingPointer = null;
+      this.gestures.dropPendingMove();
+      this.pointer.x = clamp(pend.x * info.width, 0, info.width - 1);
+      this.pointer.y = clamp(pend.y * info.height, 0, info.height - 1);
+      this.sendInput({ t: 'mouse_move', x: round5(pend.x), y: round5(pend.y) });
+    } else if (firstScreen) { this.pointer.x = info.width / 2; this.pointer.y = info.height / 2; }
     else { this.pointer.x = clamp(this.pointer.x * info.width / W, 0, info.width - 1); this.pointer.y = clamp(this.pointer.y * info.height / H, 0, info.height - 1); }
     this.renderer.resize(info.fw, info.fh);
     this.render();
@@ -681,16 +698,85 @@ export class SessionView {
       seg.appendChild(h('button', { attrs: { type: 'button', title: it.label }, dataset: { v: String(it.index) }, text: it.short,
         on: { click: () => this.chooseMonitor(it.index) } }));
     }
+    this.screenItems = items;
     sel.hidden = items.length <= 1;
     $('#rowMonitor').hidden = items.length <= 1;
+    for (const id of ['#btnScreen', '#tbScreen', '#pillScreen']) $(id).hidden = items.length <= 1;
     this._syncMonitorUi();
     this._fitToolbar();
+    this._placePill();                              // the pill may have grown
   }
 
   _syncMonitorUi() {
     if (this.currentMonitor == null) return;
     $('#selMonitor').value = String(this.currentMonitor);
     for (const b of $$('#segMonitor button')) b.classList.toggle('on', b.dataset.v === String(this.currentMonitor));
+    const label = this.currentMonitor === 0 ? 'Todas' : `Pantalla ${this.currentMonitor}`;
+    $('#screenLabel').textContent = label;
+    $('#tbScreen').textContent = label;
+    $('#pillScreenNum').textContent = this.currentMonitor === 0 ? '∗' : String(this.currentMonitor);
+  }
+
+  /** Phone/tablet: big buttons, one per screen of the host. */
+  chooseScreenDialog() {
+    const items = this.screenItems || [];
+    if (items.length <= 1) return;
+    menuDialog('Pantalla del equipo', items.map(it => {
+      const mon = this.monitors.find(m => m.index === it.index);
+      return {
+        label: it.index === 0 ? it.label : `Pantalla ${it.index} · ${mon ? mon.name : ''}`,
+        on: it.index === this.currentMonitor,
+        onClick: () => this.chooseMonitor(it.index),
+      };
+    }), { className: 'screens' });
+  }
+
+  /** Trackpad mode: the cursor pushed past an edge of this screen jumps to the screen next to
+   *  it, like the mouse on the real desktop. ox/oy: remote px beyond the edge in this move. */
+  _onEdge(ox, oy) {
+    if (!ox && !oy) { this.edgeAcc = null; return; }
+    if (!this.isLive() || this.pendingPointer || this.currentMonitor == null || this.currentMonitor === 0) return;
+    const horiz = Math.abs(ox) >= Math.abs(oy);
+    const dir = horiz ? (ox > 0 ? 'right' : 'left') : (oy > 0 ? 'down' : 'up');
+    const now = performance.now();
+    if (!this.edgeAcc || this.edgeAcc.dir !== dir || now - this.edgeAcc.t > 700) this.edgeAcc = { dir, d: 0, t: now };
+    this.edgeAcc.d += Math.abs(horiz ? ox : oy);
+    this.edgeAcc.t = now;
+    if (this.edgeAcc.d < 0.1 * (horiz ? this.view.W : this.view.H)) return;   // a deliberate push, not an overshoot
+    this.edgeAcc = null;
+    const next = this._screenBeside(dir);
+    if (!next) return;
+    this.pendingPointer = next;
+    this.gestures.dropPendingMove();
+    setTimeout(() => { if (this.pendingPointer === next) this.pendingPointer = null; }, 10000);
+    this.chooseMonitor(next.monitor);
+    toast(`Pantalla ${next.monitor}`, { ms: 1200 });
+  }
+
+  /** The host screen beside the current one in that direction, and where the cursor enters it
+   *  (normalised), from the positions of the screens on the host desktop. */
+  _screenBeside(dir) {
+    const mons = this.monitors.filter(m => m.index > 0 && m.left != null && m.top != null);
+    const cur = mons.find(m => m.index === this.currentMonitor);
+    if (!cur || !this.view.W || !this.view.H) return null;
+    const gx = cur.left + (this.pointer.x / this.view.W) * cur.width;
+    const gy = cur.top + (this.pointer.y / this.view.H) * cur.height;
+    const horiz = dir === 'left' || dir === 'right';
+    const cands = mons.filter(m => m !== cur && (
+      dir === 'right' ? m.left >= cur.left + cur.width - 8 :
+      dir === 'left' ? m.left + m.width <= cur.left + 8 :
+      dir === 'down' ? m.top >= cur.top + cur.height - 8 : m.top + m.height <= cur.top + 8));
+    if (!cands.length) return null;
+    // nearest along the direction; between equals, the one that best covers the cursor's row/column
+    const gap = m => (dir === 'right' ? m.left - (cur.left + cur.width) : dir === 'left' ? cur.left - (m.left + m.width)
+      : dir === 'down' ? m.top - (cur.top + cur.height) : cur.top - (m.top + m.height));
+    const miss = m => (horiz ? Math.max(0, m.top - gy, gy - (m.top + m.height)) : Math.max(0, m.left - gx, gx - (m.left + m.width)));
+    cands.sort((a, b) => (gap(a) - gap(b)) || (miss(a) - miss(b)));
+    const m = cands[0];
+    const inside = 0.002;
+    const x = dir === 'right' ? inside : dir === 'left' ? 1 - inside : clamp((gx - m.left) / m.width, 0, 1);
+    const y = dir === 'down' ? inside : dir === 'up' ? 1 - inside : clamp((gy - m.top) / m.height, 0, 1);
+    return { monitor: m.index, x, y };
   }
 
   chooseMonitor(index) {
@@ -753,8 +839,32 @@ export class SessionView {
     if (!this.active() || anyDialogOpen() || !$('#sheet').hidden) return;
     if (e.target === this.kbdEl || this._isEditable(e.target)) return;   // soft keyboard / forms
     if (!this.isLive() || !this.canControl) return;
+    // Accents and other composed characters (´ + a = á, ¨ + u = ü, IMEs): not sent as
+    // physical keys. The browser composes them into the focused #sink and _onSinkText
+    // types the result on the host, whatever the host's keyboard layout is.
+    if (e.key === 'Dead' || e.key === 'Process' || e.isComposing || e.keyCode === 229) {
+      this.deadPending = e.key === 'Dead' || this.deadPending;
+      return;                                   // not prevented: the browser composes it
+    }
+    if (this.deadPending && !['Shift', 'CapsLock', 'AltGraph'].includes(e.key)) {   // ´ then Shift+A = Á
+      this.deadPending = false;
+      const printable = [...(e.key || '')].length === 1 && !e.metaKey && !(e.ctrlKey && !e.altKey);
+      if (printable) return;                    // "á" (or "´b") arrives as text in #sink
+    }
     if (this.bridge.keydown(e)) return;         // Ctrl+V: let the browser fire 'paste' first
     if (this.tracker.keydown(e)) e.preventDefault();
+  }
+
+  /** Text the browser put in #sink (dead keys, IME): type it on the host as text. */
+  _onSinkText(e) {
+    const el = this.sinkEl;
+    if (this.sinkComposing || e?.isComposing) return;        // preedit: wait for the commit
+    const type = e?.inputType || '';
+    const text = el.value;
+    el.value = '';
+    if (!text || /^(insertFromPaste|insertFromDrop|delete|history|format)/.test(type)) return;
+    if (!this.isLive() || !this.canControl) return;
+    this.typeText(text);
   }
 
   _onKeyUp(e) {
@@ -826,7 +936,11 @@ export class SessionView {
       if (!on) { try { navigator.keyboard?.unlock?.(); } catch { /* unsupported */ } }
       setTimeout(relayout, 100);
     });
-    this.sinkEl.addEventListener('input', () => { this.sinkEl.value = ''; });
+    // Never clear the sink while composing: that cancels the composition in Chrome.
+    this.sinkEl.addEventListener('compositionstart', () => { this.sinkComposing = true; });
+    this.sinkEl.addEventListener('compositionend', () => { this.sinkComposing = false; this.deadPending = false; this._onSinkText(null); });
+    this.sinkEl.addEventListener('input', e => this._onSinkText(e));
+    this.sinkEl.addEventListener('blur', () => { this.deadPending = false; });
   }
 
   _onVisibility() {
@@ -1087,6 +1201,9 @@ export class SessionView {
     click('#btnKeys', toggleKeys);
     click('#tbKeys', toggleKeys);
     click('#btnZoom', () => this.toggleZoom());
+    click('#btnScreen', () => this.chooseScreenDialog());
+    click('#tbScreen', () => this.chooseScreenDialog());
+    click('#pillScreen', () => this.chooseScreenDialog());
     click('#tbFit', () => this.toggleZoom());
     click('#tbFull', () => this.toggleFullscreen());
     click('#tbRemoteCursor', () => this._setCursorOptions(!this.prefs.remoteCursor, this.prefs.localCursor));

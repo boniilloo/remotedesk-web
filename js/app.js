@@ -1,14 +1,14 @@
 // RemoteDesk web client: entry point. Screens: import (secret link) -> login (master
 // password) -> machines -> session. See web/README.md for the wasm contract (core.js).
 
-import './guard.js?v=7a6ac4ad45';                 // first: refuse to run inside a frame
-import * as account from './account.js?v=7a6ac4ad45';
-import { loadCore, errorCode, errorMessage, MOCK } from './core.js?v=7a6ac4ad45';
-import { $, h, showScreen, activeScreen, toast, confirmDialog, menuDialog, modal, nextPaint } from './dom.js?v=7a6ac4ad45';
-import { KEYS, getRaw, setRaw } from './storage.js?v=7a6ac4ad45';
-import { detectDevice, isIOS, isStandalone, iosDevice, defaultDeviceName } from './device.js?v=7a6ac4ad45';
-import { MachinesScreen } from './machines.js?v=7a6ac4ad45';
-import { SessionView } from './sessionview.js?v=7a6ac4ad45';
+import './guard.js?v=e4550ee9ad';                 // first: refuse to run inside a frame
+import * as account from './account.js?v=e4550ee9ad';
+import { loadCore, errorCode, errorMessage, MOCK } from './core.js?v=e4550ee9ad';
+import { $, h, showScreen, activeScreen, toast, confirmDialog, menuDialog, modal, nextPaint } from './dom.js?v=e4550ee9ad';
+import { KEYS, getRaw, setRaw } from './storage.js?v=e4550ee9ad';
+import { detectDevice, isIOS, isStandalone, iosDevice, defaultDeviceName } from './device.js?v=e4550ee9ad';
+import { MachinesScreen } from './machines.js?v=e4550ee9ad';
+import { SessionView } from './sessionview.js?v=e4550ee9ad';
 
 // The secret leaves the address bar before anything else runs.
 const imported = account.importFromLocation();

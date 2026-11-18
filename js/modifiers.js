@@ -4,7 +4,7 @@
 //   long press     : -> locked (stays down until tapped again)
 //   "once" mods are released right after the next key, typed character or mouse click.
 // The modifier key-down is sent immediately so remote Ctrl+click / Alt+drag work too.
-import { MODIFIER_KEYS, keyMsg } from './keys.js?v=7a6ac4ad45';
+import { MODIFIER_KEYS, keyMsg } from './keys.js?v=e4550ee9ad';
 
 export const DOUBLE_TAP_MS = 300;
 

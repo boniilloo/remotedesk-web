@@ -52,6 +52,7 @@ export class Gestures {
     this.onKeyboardToggle = o.onKeyboardToggle || (() => {});
     this.feedback = o.feedback || (() => {});  // (kind, cssX, cssY)
     this.onCursor = o.onCursor || (() => {});  // local cursor moved
+    this.onEdge = o.onEdge || (() => {});      // (overshootX, overshootY) in remote px, trackpad mode
     this.canControl = true;
     this.touches = new Map();                 // pointerId -> {x,y,x0,y0,t0}
     this.g = null;                            // current gesture
@@ -104,6 +105,8 @@ export class Gestures {
     this._pendingMove = this._norm(this.pointer.x, this.pointer.y);
     if (!this._moveTimer) this._moveTimer = setTimeout(() => this._flushMove(), T.MOVE_HZ_MS);
   }
+  /** Forget a move computed for the old screen (switching screens). */
+  dropPendingMove() { clearTimeout(this._moveTimer); this._moveTimer = 0; this._pendingMove = null; }
   _flushMove() {
     clearTimeout(this._moveTimer); this._moveTimer = 0;
     if (this._pendingMove) { this.send({ t: 'mouse_move', ...this._pendingMove }); this._pendingMove = null; }
@@ -266,7 +269,9 @@ export class Gestures {
       g.lastEv = now;
       if (g.kind === 'move' || (g.kind === 'drag' && this.mode === 'trackpad')) {
         const gain = trackpadGain(Math.hypot(dxF, dyF) / dt);
-        this._setPointer(this.pointer.x + ddx * gain / this.view.z, this.pointer.y + ddy * gain / this.view.z);
+        const nx = this.pointer.x + ddx * gain / this.view.z, ny = this.pointer.y + ddy * gain / this.view.z;
+        this._setPointer(nx, ny);
+        this.onEdge(nx - this.pointer.x, ny - this.pointer.y);   // pushing past an edge (0, 0 = not)
         this.view.ensureVisible(this.pointer.x, this.pointer.y, T.EDGE_MARGIN);
         this._queueMove();
       } else if (g.kind === 'drag') {          // direct drag follows the finger

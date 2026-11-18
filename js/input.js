@@ -3,8 +3,8 @@
 //   wheel {dx, dy}  steps (dy > 0 = up, dx > 0 = right; host clamps to +-20)
 //   mouse_btn {b: left|right|middle, down, x, y}   mouse_move {x, y} (0..1)
 //   key {down, sc, k}   clipboard {text}   text {s}
-import { isPasteShortcut } from "./keymap.js?v=7a6ac4ad45";
-import { MAX_CLIPBOARD, codePoints } from "./session.js?v=7a6ac4ad45";
+import { isPasteShortcut } from "./keymap.js?v=e4550ee9ad";
+import { MAX_CLIPBOARD, codePoints } from "./session.js?v=e4550ee9ad";
 
 // ---------------------------------------------------------------------------
 // Wheel
