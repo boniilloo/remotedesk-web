@@ -2,8 +2,8 @@
 // the answers arrive (presence.py Directory.scan semantics), plus the machines seen before
 // (cache in localStorage): "Comprobando…" while their slot has not answered yet, greyed out
 // with "visto hace…" once it has (or the scan ended) without them.
-import { $, h, showScreen, activeScreen } from './dom.js?v=e4550ee9ad';
-import { KEYS, getJSON, setJSON } from './storage.js?v=e4550ee9ad';
+import { $, h, showScreen, activeScreen } from './dom.js?v=b8a45541a4';
+import { KEYS, getJSON, setJSON } from './storage.js?v=b8a45541a4';
 
 export const NUM_SLOTS = 16;
 export const PROBE_TIMEOUT_MS = 6000;

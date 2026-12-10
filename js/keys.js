@@ -2,7 +2,7 @@
 // Wire format (remotedesk/protocol.py): {"t":"key","down":bool,"sc":evdev,"k":pynput-name-or-char}
 // sc = Linux evdev code (physical key, interpreted with the HOST layout); 0 = unknown.
 // k  = pynput Key name ("enter", "ctrl"...) or a single character (fallback used when sc=0).
-import { CODE_TO_EVDEV } from './keymap.js?v=e4550ee9ad';
+import { CODE_TO_EVDEV } from './keymap.js?v=b8a45541a4';
 
 // evdev values from linux/input-event-codes.h; names match remotedesk/gui/qtkeys.py.
 export const NAMED = {

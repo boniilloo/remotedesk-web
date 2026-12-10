@@ -23,7 +23,7 @@ let loading = null;
 export function loadCore() {
   if (!loading) {
     loading = (async () => {
-      const mod = MOCK ? await import('./mockcore.js?v=e4550ee9ad') : await import("../pkg/rdweb.22e690c851.js?v=e4550ee9ad");
+      const mod = MOCK ? await import('./mockcore.js?v=b8a45541a4') : await import("../pkg/rdweb.22e690c851.js?v=b8a45541a4");
       await mod.default();
       // The only calls that receive the unlocked Account. Taken from the class now, so a script
       // that later swaps probe/connect on a Net (window.__rd.app.getNet() hands it out in

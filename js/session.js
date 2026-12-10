@@ -6,7 +6,7 @@
 // Host -> viewer: hello, screen, frames (ack after drawing), cursor, cursor_pos, clipboard,
 // pong, bye. Viewer -> host: settings, refresh, ack, mouse_*, wheel, key, text, release_all,
 // clipboard, ping, bye. Pings every 2 s; no pong for 20 s while visible = connection lost.
-import { unpackFrame, frameId } from './frames.js?v=e4550ee9ad';
+import { unpackFrame, frameId } from './frames.js?v=b8a45541a4';
 
 export const MSG_JSON = 1;
 export const MSG_FRAME = 2;

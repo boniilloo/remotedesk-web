@@ -6,7 +6,7 @@
 // synced history if browser sync is on. Every page on the same origin
 // (<user>.github.io serves ALL of a user's project sites) can read localStorage, so
 // everything read back from storage is validated and treated as untrusted text.
-import { KEYS, getRaw, setRaw, remove } from './storage.js?v=e4550ee9ad';
+import { KEYS, getRaw, setRaw, remove } from './storage.js?v=b8a45541a4';
 
 export const PREFIX = 'c1.';
 

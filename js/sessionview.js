@@ -1,20 +1,20 @@
 // Session screen: renderer, input (mouse, physical keyboard, touch gestures, soft keyboard,
 // extra keys), toolbar / bottom bar / options sheet, settings, lifecycle and auto-reconnect.
 // One instance for the page; open() starts a session with a machine and disconnect() ends it.
-import { View } from './view.js?v=e4550ee9ad';
-import { Gestures } from './gestures.js?v=e4550ee9ad';
-import { Modifiers } from './modifiers.js?v=e4550ee9ad';
-import { SoftKeyboard, chunks } from './textinput.js?v=e4550ee9ad';
-import { NAMED, keyMsg, sendCombo } from './keys.js?v=e4550ee9ad';
-import { KeyTracker } from './keymap.js?v=e4550ee9ad';
-import { WheelAccumulator, ClipboardBridge, attachMouse } from './input.js?v=e4550ee9ad';
-import { AutoQuality, QUALITY, initialRung } from './quality.js?v=e4550ee9ad';
-import { FrameRenderer, MAX_CANVAS_AREA, pngSize } from './frames.js?v=e4550ee9ad';
-import { RemoteSession, MAX_CLIPBOARD, cutCodePoints } from './session.js?v=e4550ee9ad';
-import { errorCode, errorMessage } from './core.js?v=e4550ee9ad';
-import { $, $$, h, toast, modal, confirmDialog, menuDialog, anyDialogOpen, activeScreen, showScreen } from './dom.js?v=e4550ee9ad';
-import { KEYS, prefs, getJSON, setJSON } from './storage.js?v=e4550ee9ad';
-import { isIOS, iosDevice, isStandalone } from './device.js?v=e4550ee9ad';
+import { View } from './view.js?v=b8a45541a4';
+import { Gestures } from './gestures.js?v=b8a45541a4';
+import { Modifiers } from './modifiers.js?v=b8a45541a4';
+import { SoftKeyboard, chunks } from './textinput.js?v=b8a45541a4';
+import { NAMED, keyMsg, sendCombo } from './keys.js?v=b8a45541a4';
+import { KeyTracker } from './keymap.js?v=b8a45541a4';
+import { WheelAccumulator, ClipboardBridge, attachMouse } from './input.js?v=b8a45541a4';
+import { AutoQuality, QUALITY, initialRung } from './quality.js?v=b8a45541a4';
+import { FrameRenderer, MAX_CANVAS_AREA, pngSize } from './frames.js?v=b8a45541a4';
+import { RemoteSession, MAX_CLIPBOARD, cutCodePoints } from './session.js?v=b8a45541a4';
+import { errorCode, errorMessage } from './core.js?v=b8a45541a4';
+import { $, $$, h, toast, modal, confirmDialog, menuDialog, anyDialogOpen, activeScreen, showScreen } from './dom.js?v=b8a45541a4';
+import { KEYS, prefs, getJSON, setJSON } from './storage.js?v=b8a45541a4';
+import { isIOS, iosDevice, isStandalone } from './device.js?v=b8a45541a4';
 
 // Protocol cursor shapes (remotedesk/cursor.py) -> CSS cursors for the local pointer.
 const CSS_CURSORS = {
@@ -28,7 +28,8 @@ const MAX_CURSOR_CACHE = 64;
 const BACKOFF_MS = [0, 1000, 2000, 4000, 8000, 15000, 30000];
 const MAX_RETRIES = 9;
 const WATCHDOG_MS = 5000;           // back from background: no answer to a ping in 5 s = dead
-const TEXT_CHUNK = 500;             // host MAX_TEXT is 2000 characters per "text" message
+const DEAD_FALLBACK_MS = 150;      // dead key + letter: wait this long for #sink's input before typing e.key
+const TEXT_CHUNK = 500;           // host MAX_TEXT is 2000 characters per "text" message
 const APPROVAL_HINT_MS = 5000;      // still connecting after this: someone may have to accept at the PC
 // A session of this browser that vanished without its bye (killed tab, lost network) stays on
 // the host for a while: "busy" for that machine during this window is most likely our own
@@ -837,19 +838,27 @@ export class SessionView {
 
   _onKeyDown(e) {
     if (!this.active() || anyDialogOpen() || !$('#sheet').hidden) return;
-    if (e.target === this.kbdEl || this._isEditable(e.target)) return;   // soft keyboard / forms
+    if (e.target === this.kbdEl) return;                                 // soft keyboard
+    // A toolbar list (quality, scale, screen) closed without choosing keeps the focus:
+    // the keys are for the remote desktop, so give the focus back to #sink and go on.
+    if (e.target?.tagName === 'SELECT' && e.target.closest('#tools')) this.focusSink();
+    else if (this._isEditable(e.target)) return;                       // forms
     if (!this.isLive() || !this.canControl) return;
     // Accents and other composed characters (´ + a = á, ¨ + u = ü, IMEs): not sent as
     // physical keys. The browser composes them into the focused #sink and _onSinkText
     // types the result on the host, whatever the host's keyboard layout is.
     if (e.key === 'Dead' || e.key === 'Process' || e.isComposing || e.keyCode === 229) {
+      if (e.key === 'Dead') this.focusSink();   // the composition must happen in #sink
       this.deadPending = e.key === 'Dead' || this.deadPending;
       return;                                   // not prevented: the browser composes it
     }
     if (this.deadPending && !['Shift', 'CapsLock', 'AltGraph'].includes(e.key)) {   // ´ then Shift+A = Á
       this.deadPending = false;
       const printable = [...(e.key || '')].length === 1 && !e.metaKey && !(e.ctrlKey && !e.altKey);
-      if (printable) return;                    // "á" (or "´b") arrives as text in #sink
+      if (printable) {                          // "á" (or "´b") arrives as text in #sink...
+        this._expectSinkText(e.key);            // ...or, if it never does, e.key ("á") is typed
+        return;
+      }
     }
     if (this.bridge.keydown(e)) return;         // Ctrl+V: let the browser fire 'paste' first
     if (this.tracker.keydown(e)) e.preventDefault();
@@ -864,7 +873,19 @@ export class SessionView {
     el.value = '';
     if (!text || /^(insertFromPaste|insertFromDrop|delete|history|format)/.test(type)) return;
     if (!this.isLive() || !this.canControl) return;
+    clearTimeout(this.deadTimer); this.deadTimer = 0;
     this.typeText(text);
+  }
+
+  /** After a dead key, the composed character should reach #sink as an `input` right after
+   *  its keydown. If it does not (the focus was elsewhere, a browser that composes
+   *  differently), type the key's own character so the letter is never lost. */
+  _expectSinkText(key) {
+    clearTimeout(this.deadTimer);
+    this.deadTimer = setTimeout(() => {
+      this.deadTimer = 0;
+      if (this.isLive() && this.canControl) this.typeText(key);
+    }, DEAD_FALLBACK_MS);
   }
 
   _onKeyUp(e) {
